@@ -7,6 +7,9 @@ designAssets:
     - url: https://0a41b4efa061ab62.demo.carrd.co
       role: Carrd Template #93, base estructural de la tarjeta
       status: inspiration
+    - path: docs/design/concepts/gta6-miami-nights.jpg
+      role: Mockup "Tarjeta NFC Miami Nights" (GTA VI), referencia cromática para el tema themes.gta6
+      status: inspiration
   generatedConcepts: []
   ownerProvided:
     - path: assets/avatar.jpg
@@ -111,6 +114,44 @@ components:
   avatar:
     size: 88px
     rounded: '{rounded.full}'
+themes:
+  gta6:
+    description: Piel "Miami Nights" (GTA VI) — synthwave neón magenta/cian sobre tarjeta oscura.
+    reference: docs/design/concepts/gta6-miami-nights.jpg
+    referenceStatus: inspiration
+    rationale: >-
+      Fidelidad "CSS ligero inspirado": gradientes y glow sobre el layout actual, sin
+      fotos pesadas nuevas. Tarjeta oscura fiel al mockup (fondo y superficie oscuros,
+      texto claro), no la tarjeta clara con acentos. Los cinco tonos de gradiente se
+      oscurecieron lo necesario para que las etiquetas .link-button en #ffffff
+      conserven ≥4.5:1 (ver contrastRatios); el efecto "neón" se logra con glow
+      (box-shadow) y los acentos cian/magenta, no con rellenos claros de botón.
+    colors:
+      background: '#120a2b'
+      surface: '#1c1140'
+      surface-container-low: '#2a1c55'
+      on-surface: '#f4f1ff'
+      on-surface-variant: '#bcb0e6'
+      primary: '#4fe3ff'
+      accent: '#ff63c4'
+      border: '#3a2a70'
+      gradient-1: '#2b2a8f'
+      gradient-2: '#4b2a95'
+      gradient-3: '#6b249a'
+      gradient-4: '#8f1f8f'
+      gradient-5: '#b01a66'
+      error: '#ffb4ab'
+    contrastRatios:
+      link-button-label-white-on-gradient-1: 11.47
+      link-button-label-white-on-gradient-2: 10.17
+      link-button-label-white-on-gradient-3: 8.95
+      link-button-label-white-on-gradient-4: 7.61
+      link-button-label-white-on-gradient-5: 6.59
+      on-surface-on-surface: 15.68
+      on-surface-variant-on-surface: 8.72
+      primary-on-surface-container-low: 9.87
+      primary-on-surface: 11.44
+      accent-on-surface: 6.51
 ---
 
 # Design Direction
@@ -598,3 +639,103 @@ reales del binario entregado.
   `docs/risks-and-open-questions.md`.
 - **No cambia:** `index.html`, `styles.css`, `canonical`/`og:url`/`og:image`/`twitter:image`,
   ni ningún otro asset (`avatar.jpg`, `qr.png`, `fahedhermoza.vcf`).
+
+## Skins visuales (temas) — dirección de diseño
+
+Dirección de diseño para un motor de "skins" de fecha/campaña: una capa puramente
+visual sobre la Tarjeta actual, activada por el visitante (p. ej. un parámetro de
+URL), que **no** cambia estructura, DOM, orden de foco ni tap targets. Esta sección
+cubre solo la **dirección de diseño** de la primera skin (`gta6`); el mecanismo de
+activación, los archivos (`themes/<id>.css`, `theme.js`) y el gate de `init.sh` que la
+implementan viven en `docs/spec-feature-plan/theme-skins.md` (plan técnico, no diseño).
+
+La clave `themes:` del front-matter es **independiente** del bloque `colors:` base: no
+reemplaza ni reinterpreta la paleta "Serene Bio Card" de este documento, que sigue
+siendo el tema por defecto. Cada entrada bajo `themes.<id>` declara su propia paleta
+completa para cuando ese tema esté activo.
+
+### Tema `gta6` — "Miami Nights"
+
+- **Referencia:** `docs/design/concepts/gta6-miami-nights.jpg` — mockup aportado por
+  el propietario de una tarjeta NFC con estética GTA VI (Miami Nights). Estado:
+  **inspiration**, no fuente de verdad 1:1. No se usan fotos (palmeras, auto, skyline)
+  del mockup; solo orienta la paleta y el ánimo synthwave.
+- **Fidelidad acordada:** "CSS ligero inspirado" — gradientes neón, glow y una paleta
+  Miami sobre el layout actual de la Tarjeta. Sin imágenes nuevas pesadas, sin cambiar
+  geometría, spacing, tipografía ni componentes.
+- **Variante de tarjeta:** oscura, fiel al mockup — fondo y superficie oscuros con
+  texto claro (no la alternativa de tarjeta clara con acentos neón), porque el mockup
+  usa ese tratamiento.
+- **Product feel:** synthwave Miami — magenta/cian sobre un fondo "dusk" púrpura
+  profundo; el aspecto "neón" se logra con **glow** (`box-shadow` difuso) y acentos
+  cian/magenta puntuales, no con rellenos de botón muy claros. Mantiene la misma
+  calma estructural de "Serene Bio Card": una columna, botones de ancho completo,
+  foco visible.
+
+### Colors (tema `gta6`)
+
+- **Fondo (canvas):** `#120a2b` — dusk púrpura muy oscuro.
+- **Superficie (tarjeta):** `#1c1140` — tarjeta oscura, distinta del fondo.
+- **Superficie neutra (Acciones rápidas / Guardar contacto):** `#2a1c55`.
+- **Texto principal:** `#f4f1ff` — casi blanco con tinte lavanda (15.68:1 sobre `surface`).
+- **Texto secundario / meta:** `#bcb0e6` — lavanda claro (8.72:1 sobre `surface`).
+- **Borde / divisores:** `#3a2a70`.
+- **Primario (icono de Acciones rápidas, texto de Guardar contacto):** `#4fe3ff`
+  (cian) — 9.87:1 sobre la superficie neutra, 11.44:1 sobre la tarjeta.
+- **Acento (anillo de foco):** `#ff63c4` (magenta/hot pink) — 6.51:1 sobre la
+  tarjeta, muy por encima del umbral ≥3:1 para componentes de UI no textuales.
+- **Degradado de botones de Enlace** (mismo rol que `gradient-1..5` base, misma
+  secuencia de asignación por botón): rampa magenta→violeta→azul oscurecida a
+  propósito para que el texto blanco mantenga AA:
+  1. `#2b2a8f`
+  2. `#4b2a95`
+  3. `#6b249a`
+  4. `#8f1f8f`
+  5. `#b01a66`
+- **Error:** `#ffb4ab` (reservado; mismo rol que `error` base, sin uso de producto hoy).
+
+El texto y el icono de los botones de Enlace siguen en `#ffffff`, igual que en el tema
+base.
+
+### Contraste — pares verificados ≥4.5:1
+
+| Par | Ratio | Umbral |
+| --- | --- | --- |
+| `#ffffff` sobre `gradient-1` `#2b2a8f` | 11.47:1 | ≥4.5:1 (texto) |
+| `#ffffff` sobre `gradient-2` `#4b2a95` | 10.17:1 | ≥4.5:1 (texto) |
+| `#ffffff` sobre `gradient-3` `#6b249a` | 8.95:1 | ≥4.5:1 (texto) |
+| `#ffffff` sobre `gradient-4` `#8f1f8f` | 7.61:1 | ≥4.5:1 (texto) |
+| `#ffffff` sobre `gradient-5` `#b01a66` | 6.59:1 | ≥4.5:1 (texto) |
+| `on-surface` `#f4f1ff` sobre `surface` `#1c1140` | 15.68:1 | ≥4.5:1 (texto) |
+| `on-surface-variant` `#bcb0e6` sobre `surface` `#1c1140` | 8.72:1 | ≥4.5:1 (texto) |
+| `primary` `#4fe3ff` sobre `surface-container-low` `#2a1c55` | 9.87:1 | ≥4.5:1 (texto) |
+| `primary` `#4fe3ff` sobre `surface` `#1c1140` | 11.44:1 | ≥4.5:1 (texto) |
+| `accent` `#ff63c4` sobre `surface` `#1c1140` | 6.51:1 | ≥3:1 (UI no textual) |
+
+Ratios calculados con la fórmula de contraste relativo WCAG 2.x (luminancia relativa
+sRGB). Todos los pares texto/fondo superan 4.5:1 con margen; los botones de Enlace
+(los más oscuros de la rampa, `gradient-1`/`gradient-2`) conservan el mayor margen a
+propósito porque son el elemento más repetido de la Tarjeta.
+
+> **Nota de diseño.** Si en el futuro se quisiera una rampa más vibrante, subir los
+> tonos reduce el margen de contraste (el más ajustado, `gradient-5`, tiene hoy 2.09:1
+> de margen sobre el umbral). Cualquier ajuste debe recalcular los diez pares de arriba
+> y actualizar esta tabla antes de tocar el CSS de la skin.
+
+### Qué no cambia
+
+- Estructura, DOM, orden de foco, tap targets (≥44×44) y comportamiento: idénticos al
+  tema base.
+- Tipografía (Plus Jakarta Sans), spacing, radios y geometría de componentes: sin
+  cambios: la skin solo re-declara tokens de color.
+- La paleta base "Serene Bio Card" (`colors:` del front-matter): no se toca; sigue
+  siendo el tema por defecto cuando no hay skin activa.
+- `canonical`/`og:url`/`og:image`/`twitter:image` y la URL compartida/QR: sin
+  parámetros de tema, igual que en el resto del documento.
+
+### Estado
+
+Dirección de diseño aceptada por el propietario (paleta confirmada, 2026-11-28);
+pendiente de implementación. Ver `docs/spec-feature-plan/theme-skins.md` para el plan
+técnico (motor de activación, archivos nuevos, extensión del gate de `init.sh`) y
+`docs/design/concepts/gta6-miami-nights.jpg` como referencia de inspiración.
