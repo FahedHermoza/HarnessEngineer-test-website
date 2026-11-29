@@ -47,6 +47,35 @@ def parse_colors(frontmatter):
     return tokens
 
 
+def parse_themes(frontmatter):
+    """Parse the top-level `themes:` key (independent of the base `colors:`
+    block, see DESIGN.md). Each `themes.<id>.colors` sub-block is rendered as
+    its own palette; non-color keys (contrastRatios, backgroundImages, etc.)
+    are naturally skipped because their values are not `#hex` strings."""
+    block = re.search(r"^themes:[ \t]*\n((?:[ \t]+\S.*\n?)+)", frontmatter, re.MULTILINE)
+    if not block:
+        return []
+    body = block.group(1)
+    theme_starts = list(re.finditer(r"^  ([A-Za-z0-9_-]+):[ \t]*\n", body, re.MULTILINE))
+    themes = []
+    for i, m in enumerate(theme_starts):
+        theme_id = m.group(1)
+        start = m.end()
+        end = theme_starts[i + 1].start() if i + 1 < len(theme_starts) else len(body)
+        theme_body = body[start:end]
+        desc_m = re.search(r"^ {4}description:[ \t]*(.+)$", theme_body, re.MULTILINE)
+        description = desc_m.group(1).strip().strip('"').strip("'") if desc_m else ""
+        colors_m = re.search(r"^ {4}colors:[ \t]*\n((?:[ \t]+\S.*\n?)+)", theme_body, re.MULTILINE)
+        tokens = []
+        if colors_m:
+            for line in colors_m.group(1).splitlines():
+                cm = re.match(r"^[ \t]+([A-Za-z0-9_-]+):\s*'?(#[0-9A-Fa-f]{3,8})'?", line)
+                if cm:
+                    tokens.append((cm.group(1), cm.group(2)))
+        themes.append({"id": theme_id, "description": description, "colors": tokens})
+    return themes
+
+
 def color_swatches_html(color_tokens):
     chips = []
     for name, hexval in color_tokens:
@@ -57,6 +86,39 @@ def color_swatches_html(color_tokens):
             "</div>"
         )
     return "".join(chips)
+
+
+def themes_section_html(themes):
+    if not themes:
+        return ""
+    blocks = []
+    for theme in themes:
+        theme_id = html.escape(theme["id"], quote=False)
+        description = html.escape(theme["description"], quote=False)
+        blocks.append(
+            '<div class="design-doc__theme">'
+            f'<h3><code>?theme={theme_id}</code></h3>'
+            f'<p>{description}</p>'
+            '<div class="design-doc__preview">'
+            f'<iframe src="../index.html?theme={theme_id}" '
+            f'title="Vista previa de la Tarjeta con ?theme={theme_id} activo" loading="lazy"></iframe>'
+            f'<p class="design-doc__preview-caption">Vista previa en vivo con <code>?theme={theme_id}</code> '
+            "activo (mismo index.html, mismo iframe que arriba); requiere servir el sitio "
+            "(<code>file://</code> puede no cargarlo).</p>"
+            "</div>"
+            f'<div class="design-doc__swatches">{color_swatches_html(theme["colors"])}</div>'
+            "</div>"
+        )
+    theme_ids = ", ".join(f"<code>{html.escape(t['id'], quote=False)}</code>" for t in themes)
+    return (
+        "<h2>Temas / Skins visuales</h2>"
+        "<p>Capa visual opcional, activada agregando <code>?theme=&lt;id&gt;</code> a la URL "
+        f"de la Tarjeta (p. ej. <code>/?theme={html.escape(themes[0]['id'], quote=False)}</code>). "
+        "Sin el parámetro, o con un valor fuera de la allowlist de <code>theme.js</code>, se "
+        "muestra siempre la Tarjeta básica. Temas declarados en <code>DESIGN.md</code> hoy: "
+        f"{theme_ids}.</p>"
+        + "".join(blocks)
+    )
 
 
 PAGE_TEMPLATE = """<!DOCTYPE html>
@@ -165,6 +227,14 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
         font-size: var(--text-body-sm-font-size);
         line-height: 1.3;
       }}
+      .design-doc__theme {{
+        margin-top: var(--space-lg);
+      }}
+      .design-doc__theme h3 {{
+        font-size: var(--text-body-md-font-size);
+        font-weight: 700;
+        margin: 0 0 var(--space-xs);
+      }}
     </style>
   </head>
   <body>
@@ -188,6 +258,8 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
         <code>DESIGN.md</code> (tipografía, layout, componentes, dirección del rediseño) vive
         únicamente en <code>DESIGN.md</code>.</p>
       <div class="design-doc__swatches">{color_swatches_html}</div>
+
+      {themes_section_html}
     </main>
   </body>
 </html>
@@ -199,9 +271,11 @@ def build():
     frontmatter, _body = split_frontmatter(text)
     title = frontmatter_title(frontmatter)
     color_tokens = parse_colors(frontmatter)
+    themes = parse_themes(frontmatter)
     return PAGE_TEMPLATE.format(
         title=html.escape(title, quote=False),
         color_swatches_html=color_swatches_html(color_tokens),
+        themes_section_html=themes_section_html(themes),
     )
 
 

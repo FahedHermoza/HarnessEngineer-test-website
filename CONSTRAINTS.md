@@ -201,3 +201,59 @@ remove, weaken or reorder it.
   asserting one exists.
 - **MUST** keep the redeploy and the unfurl as explicit human checks: a green gate does not
   prove the live deployment, and correct tags do not guarantee a social unfurl.
+
+## Theming — motor de skins visuales por URL
+
+These rules are durable: they apply to the `?theme=` engine and to every current/future
+skin (`themes/<id>.css`). `./init.sh` enforces the checkable subset in `Theme skins
+checks:`; do not remove, weaken or reorder it.
+
+- **MUST** activate a skin **only** via the `?theme=<id>` URL query parameter, read once by
+  `theme.js` and validated against an explicit, grepable allowlist array literal (today
+  `["gta6"]`). **MUST NOT** add any other activation path in this scope: no visible toggle,
+  no `index.html` configuration, no automatic activation by date/time.
+- **MUST NOT** persist the active skin in `localStorage`, `sessionStorage` or cookies
+  across navigations. Visiting `/` **must always** render the base Tarjeta, even right
+  after visiting `/?theme=gta6` in the same browser/session.
+- **MUST** keep every skin as an independent module: a single `themes/<id>.css` file whose
+  every rule is scoped under `[data-theme="<id>"]` (no bare `:root`, no unscoped class
+  selector). A skin **MUST NOT** modify `styles.css` or its `:root`, and `styles.css`
+  **MUST NOT** ever reference `[data-theme=` — the base module stays unaware of skins.
+- **MUST** keep `theme.js` dependency-free: no `fetch`, no `import`, no third-party/CDN
+  `<script src>`, no inline handlers. It **MUST** build the injected `<link
+  rel="stylesheet" href="themes/<id>.css">` only from the value already validated against
+  the allowlist, never from raw, unvalidated `location.search`/user text.
+- **MUST** keep `theme.js` loaded exactly once, in `<head>`, **after** `<link
+  rel="stylesheet" href="styles.css">` and **without** `defer`/`async`, so it runs
+  blocking, before `<body>` paints (minimizes the base→skin flash on a deep link).
+- **MUST** degrade to the base Tarjeta — never an error, never an inert control — in every
+  one of these cases: JavaScript disabled, `?theme` absent, `?theme=classic`, or `?theme`
+  set to any value outside the allowlist. None of these may set `data-theme` or request a
+  file under `themes/`.
+- **MUST** treat `classic` as a reserved keyword for the base Tarjeta, never a real skin:
+  `?theme=classic` is an explicit, intentional way to ask for the base look (distinct from
+  an invalid/typo value that happens to also fall through to base) and `theme.js` checks
+  for it before the allowlist lookup, with zero side effects — no `data-theme` attribute,
+  no injected `<link>`. No present or future skin may use `classic` as its id.
+- **MUST** keep `canonical`, `og:url`, `og:image`, `twitter:image` and the Compartir/QR
+  target byte-identical to `PRODUCTION_URL`/`PRODUCTION_IMAGE_URL` with **or without** an
+  active skin — this is the existing "always the canonical production URL" rule above,
+  extended explicitly to the theming engine: `?theme` (or any other query string) MUST
+  NEVER reach those four tags nor the shared/copied/QR-encoded URL. `scripts.js`/`share.js`
+  MUST NOT read `location.search`.
+- **MUST** keep the existing anchor (11), non-anchor button (3) and decorative SVG (13)
+  counts, and the full AA/responsive baseline above, identical with any skin active: a
+  skin is a color-token layer only, never a DOM, geometry, spacing or tap-target change.
+- **MUST** verify a new skin's token set against `DESIGN.md` (its approved
+  `themes.<id>.colors` front-matter) and its own contrast ratios (≥4.5:1 text, ≥3:1 for a
+  non-textual focus accent) before adding it to the allowlist; never invent or adjust a
+  skin color without first updating `DESIGN.md` with the propietario's approval (same rule
+  as the base palette above).
+- **Scoped exception (gta6 only, owner-approved 2026-11-28):** `gta6` additionally paints
+  a photo `background-image` on `body` and makes `.card` translucent (`rgba` fill +
+  `backdrop-filter`, see `DESIGN.md` § "Fondo fotográfico y tarjeta translúcida") instead
+  of the opaque `colors.surface` fill. The declared-token contrast gate above still passes
+  (no color token changed), but it does **not** prove the real rendered contrast of text
+  sitting on the translucent `.card` — that depends on the photo behind it. This exception
+  does not extend to any other skin; a future skin reusing this pattern needs its own
+  owner approval and, ideally, a pixel-based contrast check before `accepted`.

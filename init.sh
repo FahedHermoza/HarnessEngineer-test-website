@@ -2847,6 +2847,372 @@ echo "  [ok] width breakpoints keep link button tap targets >=44px (none today)"
 
 echo "  [ok] responsive contract (fluid card, full-width 48px buttons, shrink-safe labels)"
 
+echo "Theme skins checks:"
+
+# theme-skins: a skin is a module-independent, URL-activated (?theme=) visual
+# layer. It must never touch styles.css/:root, never change the DOM/anchors/
+# SVG counts, never persist, and the gate reads its tokens from themes/<id>.css
+# (not styles.css), reusing the same awk contrast helper pattern as the base
+# "Accessibility checks:" section above.
+
+# 1. Files exist and are non-empty.
+if [ ! -s "themes/gta6.css" ]; then
+  fail "themes/gta6.css is missing or empty"
+fi
+if [ ! -s "theme.js" ]; then
+  fail "theme.js is missing or empty"
+fi
+echo "  [ok] themes/gta6.css and theme.js exist and are non-empty"
+
+# 2. Scoping: every rule in themes/gta6.css must open with the
+# [data-theme="gta6"] attribute selector; no bare :root or unscoped class.
+# At-rule wrappers (e.g. @media) carry no selector of their own, so they are
+# allowed as containers, but every selector nested inside one must still open
+# with [data-theme="gta6"] — the loop below checks each brace-opening line
+# independently regardless of nesting depth, so a selector hidden inside an
+# @media block cannot skip this check.
+# The file is normalized first (a newline forced right after every literal
+# "{" and "}") so this is robust to formatting: a selector cannot hide its
+# brace on the same physical line as its @-rule wrapper (e.g. a minified
+# `@media (...) { :root { ... } }` on one line) and slip past the per-line
+# prefix check below by inheriting the wrapper's leading "@".
+theme_css_normalized=$(sed -E 's/\{/{\n/g; s/\}/}\n/g' themes/gta6.css)
+theme_css_bad_scope=0
+while IFS= read -r theme_css_line; do
+  [ -n "$theme_css_line" ] || continue
+  case "$theme_css_line" in
+    \#*) continue ;;
+    \@*) continue ;;
+  esac
+  # Comma-separated selector lists (e.g. `[data-theme="gta6"], :root {`) must
+  # have every segment scoped, not just the first — a prefix-only check would
+  # let an unscoped selector ride along after a valid one on the same rule.
+  theme_css_selector_list="${theme_css_line%%\{*}"
+  theme_css_bad_segment=0
+  IFS=',' read -ra theme_css_segments <<< "$theme_css_selector_list"
+  for theme_css_segment in "${theme_css_segments[@]}"; do
+    theme_css_segment_trimmed=$(printf '%s' "$theme_css_segment" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+    case "$theme_css_segment_trimmed" in
+      \[data-theme=\"gta6\"\]*) ;;
+      *) theme_css_bad_segment=1 ;;
+    esac
+  done
+  if [ "$theme_css_bad_segment" -eq 1 ]; then
+    echo "FAILED - themes/gta6.css rule not scoped to [data-theme=\"gta6\"]: $theme_css_line" >&2
+    theme_css_bad_scope=$((theme_css_bad_scope + 1))
+  fi
+done < <(printf '%s\n' "$theme_css_normalized" | grep -E '\{' | sed -E 's/^[[:space:]]+//')
+if [ "$theme_css_bad_scope" -gt 0 ]; then
+  fail "themes/gta6.css has $theme_css_bad_scope rule(s) not scoped to [data-theme=\"gta6\"]"
+fi
+if printf '%s\n' "$theme_css_normalized" | grep -qE '^[[:space:]]*:root'; then
+  fail 'themes/gta6.css must not declare :root (skins must not touch the base module)'
+fi
+echo "  [ok] themes/gta6.css is fully scoped to [data-theme=\"gta6\"]"
+
+# 3. styles.css stays independent: no skin-aware selector leaks into the base module.
+if grep -q '\[data-theme=' styles.css; then
+  fail 'styles.css must not reference [data-theme=] (skins stay independent modules; styles.css/:root never change)'
+fi
+echo "  [ok] styles.css has no skin-aware selectors ([data-theme=])"
+
+# 4. DESIGN.md front-matter themes.gta6.colors must match themes/gta6.css byte-for-byte.
+# themes: -> gta6: -> colors: is a nested block two indentation levels deeper
+# than the base colors: block parsed above; this parser tracks that nesting
+# explicitly instead of reusing the base awk (which intentionally stops at the
+# first non-indented line, i.e. right at `themes:` itself).
+design_gta6_colors=$(awk '
+  /^themes:[[:space:]]*$/ { in_themes = 1; next }
+  in_themes && /^[^[:space:]#]/ { in_themes = 0; in_gta6 = 0; in_colors = 0 }
+  in_themes && /^  gta6:[[:space:]]*$/ { in_gta6 = 1; next }
+  in_themes && in_gta6 && /^  [A-Za-z0-9_-]+:/ { in_gta6 = 0; in_colors = 0 }
+  in_gta6 && /^    colors:[[:space:]]*$/ { in_colors = 1; next }
+  in_gta6 && in_colors && /^    [A-Za-z0-9_-]+:/ { in_colors = 0 }
+  in_colors && /^      [A-Za-z0-9_-]+:[[:space:]]*.?#[0-9A-Fa-f]+/ {
+    line = $0
+    sub(/^[[:space:]]+/, "", line)
+    key = line; sub(/:.*/, "", key)
+    hex = line; sub(/^[^#]*#/, "#", hex); sub(/[^#0-9A-Fa-f].*$/, "", hex)
+    print key "\t" hex
+  }
+' DESIGN.md)
+
+if [ -z "$design_gta6_colors" ]; then
+  fail "DESIGN.md front-matter has no parseable themes.gta6.colors block (design source of truth)"
+fi
+
+theme_conf_total=0
+theme_conf_ok=0
+theme_conf_drift=0
+while IFS=$'\t' read -r theme_key theme_hex; do
+  [ -z "$theme_key" ] && continue
+  theme_conf_total=$((theme_conf_total + 1))
+  theme_css_line=$(grep -iE -- "--color-${theme_key}[[:space:]]*:" themes/gta6.css | head -1 || true)
+  theme_css_hex=$(printf '%s' "$theme_css_line" | grep -oiE '#[0-9A-Fa-f]{3,8}' | head -1 || true)
+  theme_want=$(printf '%s' "$theme_hex" | tr 'A-F' 'a-f')
+  theme_got=$(printf '%s' "$theme_css_hex" | tr 'A-F' 'a-f')
+  if [ -z "$theme_css_hex" ]; then
+    echo "FAILED - DESIGN.md declares themes.gta6.colors.${theme_key} (${theme_hex}) but themes/gta6.css has no --color-${theme_key}" >&2
+    theme_conf_drift=$((theme_conf_drift + 1))
+  elif [ "$theme_want" = "$theme_got" ]; then
+    theme_conf_ok=$((theme_conf_ok + 1))
+  else
+    echo "FAILED - theme gta6 color '${theme_key}' drift: DESIGN.md=${theme_hex} vs themes/gta6.css --color-${theme_key}=${theme_css_hex}" >&2
+    theme_conf_drift=$((theme_conf_drift + 1))
+  fi
+done <<EOF
+$design_gta6_colors
+EOF
+
+if [ "$theme_conf_drift" -gt 0 ]; then
+  fail "$theme_conf_drift theme gta6 color(s) drift between DESIGN.md (source of truth) and themes/gta6.css"
+fi
+echo "  [ok] DESIGN.md themes.gta6.colors match themes/gta6.css tokens ($theme_conf_ok/$theme_conf_total)"
+
+# 5. Contrast of the skin's 10 approved pairs (DESIGN.md § "Contraste — pares
+# verificados >=4.5:1"), computed on the real tokens in themes/gta6.css (not
+# invented, not re-using the base styles.css values). Link-button labels stay
+# white (--color-on-primary is intentionally NOT redeclared by the skin; see
+# DESIGN.md: "El texto y el icono de los botones de Enlace siguen en #ffffff,
+# igual que en el tema base."), so that one value is read from styles.css.
+theme_token_value() {
+  awk -v token="$1" '
+    $0 ~ "^[[:space:]]*" token "[[:space:]]*:" {
+      value = $0
+      sub(/^[^:]*:[[:space:]]*/, "", value)
+      sub(/[[:space:]]*;.*/, "", value)
+      print value
+      exit
+    }
+  ' themes/gta6.css
+}
+
+THEME_ON_PRIMARY=$(token_value --color-on-primary)
+THEME_SURFACE=$(theme_token_value --color-surface)
+THEME_ON_SURFACE=$(theme_token_value --color-on-surface)
+THEME_ON_SURFACE_VARIANT=$(theme_token_value --color-on-surface-variant)
+THEME_PRIMARY=$(theme_token_value --color-primary)
+THEME_SURFACE_CONTAINER_LOW=$(theme_token_value --color-surface-container-low)
+THEME_ACCENT=$(theme_token_value --color-accent)
+THEME_GRADIENT_1=$(theme_token_value --color-gradient-1)
+THEME_GRADIENT_2=$(theme_token_value --color-gradient-2)
+THEME_GRADIENT_3=$(theme_token_value --color-gradient-3)
+THEME_GRADIENT_4=$(theme_token_value --color-gradient-4)
+THEME_GRADIENT_5=$(theme_token_value --color-gradient-5)
+
+if ! THEME_CONTRAST_REPORT=$(awk \
+  -v on_primary="$THEME_ON_PRIMARY" \
+  -v surface="$THEME_SURFACE" \
+  -v on_surface="$THEME_ON_SURFACE" \
+  -v on_variant="$THEME_ON_SURFACE_VARIANT" \
+  -v primary="$THEME_PRIMARY" \
+  -v surface_low="$THEME_SURFACE_CONTAINER_LOW" \
+  -v accent="$THEME_ACCENT" \
+  -v g1="$THEME_GRADIENT_1" \
+  -v g2="$THEME_GRADIENT_2" \
+  -v g3="$THEME_GRADIENT_3" \
+  -v g4="$THEME_GRADIENT_4" \
+  -v g5="$THEME_GRADIENT_5" '
+  function hexval(c) {
+    return index("0123456789abcdef", tolower(c)) - 1
+  }
+  function parse_hex(h) {
+    h = tolower(h)
+    sub(/^#/, "", h)
+    P_R = hexval(substr(h, 1, 1)) * 16 + hexval(substr(h, 2, 1))
+    P_G = hexval(substr(h, 3, 1)) * 16 + hexval(substr(h, 4, 1))
+    P_B = hexval(substr(h, 5, 1)) * 16 + hexval(substr(h, 6, 1))
+  }
+  function linear(c) {
+    c = c / 255
+    if (c <= 0.04045) return c / 12.92
+    return ((c + 0.055) / 1.055) ^ 2.4
+  }
+  function luminance(r, g, b) {
+    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+  }
+  function contrast(fg, bg,   fr, fgc, fb, br, bgc, bb, l1, l2, tmp) {
+    parse_hex(fg)
+    fr = P_R; fgc = P_G; fb = P_B
+    parse_hex(bg)
+    br = P_R; bgc = P_G; bb = P_B
+    l1 = luminance(fr, fgc, fb)
+    l2 = luminance(br, bgc, bb)
+    if (l1 < l2) { tmp = l1; l1 = l2; l2 = tmp }
+    return (l1 + 0.05) / (l2 + 0.05)
+  }
+  function check(label, fg, bg, threshold,   r) {
+    r = contrast(fg, bg)
+    printf "  contrast %s = %.3f:1\n", label, r
+    if (r < threshold) {
+      printf "FAILED - %s contrast %.3f:1 is below %.1f:1\n", label, r, threshold > "/dev/stderr"
+      failed++
+    } else {
+      passed++
+    }
+  }
+  BEGIN {
+    passed = 0
+    failed = 0
+    gradients[1] = g1
+    gradients[2] = g2
+    gradients[3] = g3
+    gradients[4] = g4
+    gradients[5] = g5
+    for (i = 1; i <= 5; i++) {
+      check("gta6 white on gradient-" i, on_primary, gradients[i], 4.5)
+    }
+    check("gta6 on-surface on surface", on_surface, surface, 4.5)
+    check("gta6 on-surface-variant on surface", on_variant, surface, 4.5)
+    check("gta6 primary on surface-container-low", primary, surface_low, 4.5)
+    check("gta6 primary on surface", primary, surface, 4.5)
+    check("gta6 accent on surface", accent, surface, 3.0)
+    if (failed > 0 || passed != 10) exit 1
+  }
+'); then
+  printf '%s\n' "$THEME_CONTRAST_REPORT"
+  echo "Harness status: FAILED - theme gta6 contrast contract has a ratio below its required threshold (see above)" >&2
+  exit 1
+fi
+printf '%s\n' "$THEME_CONTRAST_REPORT"
+echo "  [ok] theme gta6 contrast contract (10/10)"
+
+# 6. theme.js is dependency-free, allowlist-driven, and never persists the skin.
+if grep -qE 'fetch\(' theme.js; then
+  fail "theme.js must not use fetch()"
+fi
+if grep -qE '(^|[^.])import[[:space:]]' theme.js; then
+  fail "theme.js must not use import"
+fi
+if grep -qE '<script[^>]*src="https?://' theme.js; then
+  fail "theme.js must not load third-party/CDN scripts"
+fi
+if ! grep -qE '\[[[:space:]]*["'"'"']gta6["'"'"']' theme.js; then
+  fail 'theme.js must declare an allowlist array literal containing "gta6" (e.g. ["gta6"])'
+fi
+theme_location_search_count=$(grep -o 'location\.search' theme.js | wc -l | tr -d ' ')
+if [ "$theme_location_search_count" -ne 1 ]; then
+  fail "theme.js must read location.search exactly once; any href/path must be built from the already-validated value, never from raw location.search again"
+fi
+if grep -qE 'localStorage|sessionStorage|document\.cookie' theme.js; then
+  fail "theme.js must not persist the theme in localStorage/sessionStorage/cookies (every visit to / must stay the base Tarjeta)"
+fi
+echo "  [ok] theme.js is dependency-free, allowlist-driven and never persists the skin"
+
+# 7. index.html loads theme.js exactly once, in <head>, after styles.css, without defer/async.
+theme_script_count=$(grep -cF '<script src="theme.js"></script>' index.html || true)
+if [ "$theme_script_count" -ne 1 ]; then
+  fail "index.html must load <script src=\"theme.js\"></script> exactly once (found $theme_script_count)"
+fi
+if grep -qE '<script[^>]*src="theme\.js"[^>]*(defer|async)' index.html; then
+  fail "index.html theme.js script must not use defer/async (it must run blocking, before <body> paints, to minimize FOUC)"
+fi
+theme_styles_line=$(grep -nF '<link rel="stylesheet" href="styles.css">' index.html | head -n 1 | cut -d: -f1 || true)
+theme_script_line=$(grep -nF '<script src="theme.js"></script>' index.html | head -n 1 | cut -d: -f1 || true)
+theme_head_close_line=$(grep -nF '</head>' index.html | head -n 1 | cut -d: -f1 || true)
+if [ -z "$theme_styles_line" ] || [ -z "$theme_script_line" ] || [ -z "$theme_head_close_line" ] \
+  || [ "$theme_script_line" -le "$theme_styles_line" ] || [ "$theme_script_line" -ge "$theme_head_close_line" ]; then
+  fail 'index.html <script src="theme.js"></script> must sit in <head>, after styles.css and before </head>'
+fi
+echo "  [ok] theme.js loads exactly once in <head>, after styles.css, without defer/async"
+
+# 8. No leak of ?theme (or any query string) to the canonical/og/share/QR URL.
+# canonical/og:url/og:image/twitter:image are already required byte-identical
+# to PRODUCTION_URL/PRODUCTION_IMAGE_URL above (Sharing metadata production
+# checks:), which structurally rules out any query string. This step confirms
+# scripts.js/share.js stay immune: neither ever reads location.search, so the
+# shared/QR/copied URL can never pick up ?theme.
+if grep -q 'location\.search' scripts.js share.js; then
+  fail "scripts.js/share.js must not read location.search (the shared/QR URL must never depend on ?theme or any query string)"
+fi
+echo "  [ok] scripts.js/share.js stay immune to ?theme (canonical/QR/share URL never reads location.search)"
+
+# 9. No regression on the existing DOM contract: anchors, non-anchor buttons
+# and decorative SVGs stay exactly as before this feature (checked above;
+# re-affirmed here as the explicit regression gate this feature must not weaken).
+if [ "$anchor_total" -ne 11 ] || [ "$button_total" -ne 3 ] || [ "$svg_total" -ne 13 ]; then
+  fail "theme-skins must not change the existing anchor (11)/non-anchor button (3)/decorative SVG (13) counts"
+fi
+echo "  [ok] theme skin introduces no DOM/control/SVG regression (11 anchors, 3 non-anchor buttons, 13 decorative SVGs)"
+
+# 10. Background images (owner-approved exception, DESIGN.md § "Fondo fotográfico y
+# tarjeta translúcida"): every url("...") referenced by themes/gta6.css must resolve
+# to a real, non-empty JPEG on disk (paths are relative to themes/, where the CSS
+# file lives, per the CSS url() resolution rule), and the DESIGN.md front-matter
+# themes.gta6.backgroundImages.wide/tall paths must actually be the ones referenced
+# (same drift protection as the color tokens above, applied to these two paths).
+command -v file >/dev/null 2>&1 || fail "the 'file' command is required for the theme gta6 background-image gate"
+
+theme_bg_urls=$(grep -oE 'url\("[^"]+"\)' themes/gta6.css | sed -E 's/^url\("//; s/"\)$//' | sort -u)
+if [ -z "$theme_bg_urls" ]; then
+  fail 'themes/gta6.css declares no background-image url(...) (expected the approved photo background behind [data-theme="gta6"] body)'
+fi
+
+theme_bg_count=0
+while IFS= read -r theme_bg_rel; do
+  [ -n "$theme_bg_rel" ] || continue
+  theme_bg_count=$((theme_bg_count + 1))
+  theme_bg_path="themes/${theme_bg_rel}"
+  if [ ! -f "$theme_bg_path" ]; then
+    fail "themes/gta6.css references url(\"${theme_bg_rel}\") but $theme_bg_path does not exist (broken background-image path)"
+  fi
+  theme_bg_size=$(wc -c < "$theme_bg_path" | tr -d '[:space:]')
+  if [ "$theme_bg_size" -eq 0 ]; then
+    fail "$theme_bg_path is empty"
+  fi
+  theme_bg_info=$(file -b "$theme_bg_path")
+  if ! printf '%s\n' "$theme_bg_info" | grep -qE 'JPEG image data'; then
+    fail "$theme_bg_path is not a JPEG image (file reported: $theme_bg_info)"
+  fi
+done <<EOF
+$theme_bg_urls
+EOF
+echo "  [ok] themes/gta6.css background-image url(...) references resolve to $theme_bg_count real, non-empty JPEG(s)"
+
+design_gta6_bg=$(awk '
+  /^themes:[[:space:]]*$/ { in_themes = 1; next }
+  in_themes && /^[^[:space:]#]/ { in_themes = 0; in_gta6 = 0; in_bg = 0 }
+  in_themes && /^  gta6:[[:space:]]*$/ { in_gta6 = 1; next }
+  in_themes && in_gta6 && /^  [A-Za-z0-9_-]+:/ { in_gta6 = 0; in_bg = 0 }
+  in_gta6 && /^    backgroundImages:[[:space:]]*$/ { in_bg = 1; next }
+  in_gta6 && in_bg && /^    [A-Za-z0-9_-]+:/ { in_bg = 0 }
+  in_bg && /^      (wide|tall):[[:space:]]*[^[:space:]]+/ {
+    line = $0
+    sub(/^[[:space:]]+/, "", line)
+    key = line; sub(/:.*/, "", key)
+    val = line; sub(/^[^:]*:[[:space:]]*/, "", val)
+    print key "\t" val
+  }
+' DESIGN.md)
+
+if [ -z "$design_gta6_bg" ]; then
+  fail "DESIGN.md front-matter has no parseable themes.gta6.backgroundImages.wide/tall block"
+fi
+
+theme_bg_wide_design=""
+theme_bg_tall_design=""
+while IFS=$'\t' read -r theme_bg_key theme_bg_val; do
+  [ -z "$theme_bg_key" ] && continue
+  case "$theme_bg_key" in
+    wide) theme_bg_wide_design="$theme_bg_val" ;;
+    tall) theme_bg_tall_design="$theme_bg_val" ;;
+  esac
+done <<EOF
+$design_gta6_bg
+EOF
+
+if [ -z "$theme_bg_wide_design" ] || [ -z "$theme_bg_tall_design" ]; then
+  fail "DESIGN.md themes.gta6.backgroundImages must declare both wide and tall"
+fi
+
+if ! grep -qF "url(\"${theme_bg_wide_design#themes/}\")" themes/gta6.css; then
+  fail "themes/gta6.css must reference DESIGN.md themes.gta6.backgroundImages.wide ($theme_bg_wide_design) via url(...)"
+fi
+if ! grep -qF "url(\"${theme_bg_tall_design#themes/}\")" themes/gta6.css; then
+  fail "themes/gta6.css must reference DESIGN.md themes.gta6.backgroundImages.tall ($theme_bg_tall_design) via url(...)"
+fi
+echo "  [ok] DESIGN.md themes.gta6.backgroundImages (wide/tall) match themes/gta6.css references"
+
 echo "Serving command: python3 -m http.server 3601 --directory ."
 echo "Manual verification: 320×844, 360×844, 375×844, 390×844, 480×844, 736×800, 768×800 and 1280×800."
 

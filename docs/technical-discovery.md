@@ -17,6 +17,18 @@ Sitio web estático de una sola página, móvil-first, sin estado ni sesión. Se
   sigue siendo un asset estático sin JavaScript. El panel QR (`redesign-qr-panel`, feature
   posterior) puede ampliar este mismo script mínimo para abrir/cerrar su panel y copiar el
   mismo enlace canónico, dentro del mismo límite sin dependencias.
+- `theme-skins` añade el segundo script real del sitio, `theme.js` (cargado con
+  `<script src="theme.js"></script>` en `<head>`, tras `styles.css`, sin `defer`/`async`
+  para minimizar el parpadeo base→skin). Su alcance es estricto: leer `?theme=` de
+  `location.search` una sola vez, validarlo contra una allowlist explícita (hoy
+  `["gta6"]`) y, si coincide, fijar `data-theme` en `<html>` e inyectar
+  `<link rel="stylesheet" href="themes/<id>.css">` en `<head>`. Sin `fetch`, sin `import`,
+  sin CDN, sin `localStorage`/cookies: cada visita a `/` sin el parámetro (o con un valor
+  fuera de la allowlist, o sin JavaScript) es siempre la Tarjeta básica. Convención de
+  extensión: cada skin es su propio módulo `themes/<id>.css`, escopeado íntegramente a
+  `[data-theme="<id>"]`, que solo re-declara tokens de color (nunca estructura, spacing ni
+  tipografía) y nunca toca `styles.css`/`:root`. La primera skin, `gta6` ("Miami Nights"),
+  vive en `themes/gta6.css` con la paleta aprobada en `DESIGN.md` § `themes.gta6`.
 - Sin framework, sin bundler, sin build step.
 - Tipografía Plus Jakarta Sans vía Google Fonts con pila de respaldo del sistema.
 - Iconos como SVG inline (evita dependencias y peticiones extra).
