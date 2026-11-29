@@ -126,6 +126,14 @@ themes:
       oscurecieron lo necesario para que las etiquetas .link-button en #ffffff
       conserven ≥4.5:1 (ver contrastRatios); el efecto "neón" se logra con glow
       (box-shadow) y los acentos cian/magenta, no con rellenos claros de botón.
+    backgroundImages:
+      wide: themes/gta6/background-wide.jpg
+      tall: themes/gta6/background-tall.jpg
+      source: Fotos aportadas por el propietario, 2026-11-28 (inspiration, no fuente 1:1)
+    cardTranslucency:
+      backgroundColor: rgba(28, 17, 64, 0.6)
+      backdropFilter: blur(18px)
+      approvedScope: Excepción exclusiva de este tema (gta6); ver nota de contraste abajo.
     colors:
       background: '#120a2b'
       surface: '#1c1140'
@@ -652,7 +660,9 @@ implementan viven en `docs/spec-feature-plan/theme-skins.md` (plan técnico, no 
 La clave `themes:` del front-matter es **independiente** del bloque `colors:` base: no
 reemplaza ni reinterpreta la paleta "Serene Bio Card" de este documento, que sigue
 siendo el tema por defecto. Cada entrada bajo `themes.<id>` declara su propia paleta
-completa para cuando ese tema esté activo.
+completa para cuando ese tema esté activo. `classic` es una palabra reservada para
+pedir explícitamente ese tema por defecto (`?theme=classic`) — no es una skin, no tiene
+entrada en `themes:` ni archivo `themes/classic.css`; ningún tema futuro puede usar ese id.
 
 ### Tema `gta6` — "Miami Nights"
 
@@ -722,12 +732,33 @@ propósito porque son el elemento más repetido de la Tarjeta.
 > de margen sobre el umbral). Cualquier ajuste debe recalcular los diez pares de arriba
 > y actualizar esta tabla antes de tocar el CSS de la skin.
 
+### Fondo fotográfico y tarjeta translúcida (excepción aprobada, 2026-11-28)
+
+El propietario pidió acercar la skin al mockup con fotos reales de fondo y una
+tarjeta tipo vidrio. Excepción **exclusiva de este tema**, no un precedente general:
+
+- **Fondo:** `backgroundImages.wide`/`.tall` (ver front-matter) como
+  `background-image` de `body`, con un scrim degradado oscuro encima para que el
+  área fuera de la tarjeta siga siendo legible. Selección por orientación del
+  viewport (decorativo, no es un breakpoint de layout).
+- **Tarjeta translúcida:** `.card` usa `cardTranslucency` (`rgba(28,17,64,0.6)` +
+  `backdrop-filter: blur(18px)`) en vez del relleno sólido `colors.surface`.
+- **Contraste — advertencia honesta:** los botones de Enlace siguen con relleno
+  sólido (`colors.gradient-1..5`), así que su contraste sigue siendo el de la tabla
+  de arriba. Pero el texto que se apoya directamente en `.card` (Nombre, Handle,
+  Tagline) ya NO tiene un fondo sólido: el gate de `./init.sh` sigue verde porque
+  solo compara los tokens de color declarados, no los píxeles renderizados con la
+  foto difuminada detrás. Verificado visualmente en móvil y escritorio (texto
+  legible, sin overflow, consola limpia); no verificado con un método pixel-based.
+  Si `CONSTRAINTS.md` exige esa prueba antes de `accepted`, resolverlo ahí.
+
 ### Qué no cambia
 
 - Estructura, DOM, orden de foco, tap targets (≥44×44) y comportamiento: idénticos al
   tema base.
 - Tipografía (Plus Jakarta Sans), spacing, radios y geometría de componentes: sin
-  cambios: la skin solo re-declara tokens de color.
+  cambios: la skin solo re-declara tokens de color (más el fondo/translucidez de la
+  sección anterior).
 - La paleta base "Serene Bio Card" (`colors:` del front-matter): no se toca; sigue
   siendo el tema por defecto cuando no hay skin activa.
 - `canonical`/`og:url`/`og:image`/`twitter:image` y la URL compartida/QR: sin
@@ -735,7 +766,8 @@ propósito porque son el elemento más repetido de la Tarjeta.
 
 ### Estado
 
-Dirección de diseño aceptada por el propietario (paleta confirmada, 2026-11-28);
-pendiente de implementación. Ver `docs/spec-feature-plan/theme-skins.md` para el plan
-técnico (motor de activación, archivos nuevos, extensión del gate de `init.sh`) y
-`docs/design/concepts/gta6-miami-nights.jpg` como referencia de inspiración.
+Dirección de diseño aceptada por el propietario, incluida la excepción de fondo
+fotográfico + tarjeta translúcida (2026-11-28). Pendiente de validación
+independiente y aprobación visual final. Ver `docs/spec-feature-plan/theme-skins.md`
+para el plan técnico y `docs/design/concepts/gta6-miami-nights.jpg` como referencia
+de inspiración.
