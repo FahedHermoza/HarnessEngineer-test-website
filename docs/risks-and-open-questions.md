@@ -180,3 +180,7 @@
   para el nuevo `assets/og-image.jpg` (móvil y escritorio), redeploy manual y observación real
   de vistas previas en WhatsApp/Facebook/iMessage con el binario rediseñado. Ninguno de los
   tres puede ser fabricado, inferido ni simulado por el implementador o el validador.
+- **Pendiente (2026-11-28, `theme-skins`):** aprobación visual del propietario de la skin
+  `gta6` ("Miami Nights") en `/?theme=gta6`, móvil y escritorio, antes de marcar la feature
+  `accepted`. El implementador verificó técnicamente (gate, casos negativos, navegador,
+  Lighthouse) pero no puede fabricar ni suponer esa aprobación visual.
